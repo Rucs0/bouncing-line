@@ -8,7 +8,9 @@ This is that line.
 
 ## Try it
 
-Open `index.html` in a browser. There is nothing to install, but it needs an internet connection to load Three.js.
+**[bouncing-line.vercel.app](https://bouncing-line.vercel.app)**
+
+Or open `index.html` in a browser. There is nothing to install, but it needs an internet connection to load Three.js.
 
 - **Left click** a surface to place the start, **left drag** to aim, let go to send it.
 - **Right drag** to look around, **scroll** to zoom. On a phone: tap, then drag to aim.
