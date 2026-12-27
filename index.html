@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bouncing Line</title>
+<meta name="description" content="Send one silver line into a classroom and watch it bounce until it becomes a web.">
+<meta property="og:title" content="Bouncing Line">
+<meta property="og:description" content="Send one silver line into a classroom and watch it bounce until it becomes a web.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 25 13 5l6 22L29 9 5 13' fill='none' stroke='%23777' stroke-width='3' stroke-linejoin='round'/></svg>">
+<style>
+  :root { --paper: #fff; --ink: #000; --faint: #767676; color-scheme: light; }
+  :root.dark { --paper: #0e0e0f; --ink: #f2f2f2; --faint: #8c8c8c; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+         background: var(--paper); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
+  canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; cursor: crosshair; }
+  canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
+  details { position: absolute; top: 16px; left: 20px; max-width: 280px; background: var(--paper); font-size: 14px; }
+  summary { display: inline-block; padding: 10px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  summary::-webkit-details-marker { display: none; }
+  summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  nav { position: absolute; top: 16px; right: 20px; display: flex; gap: 16px; font-size: 14px; }
+  nav button, nav a { min-height: 0; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit;
+                      text-decoration: underline; text-underline-offset: 3px; }
+  nav button:hover:enabled { background: none; color: inherit; }
+  a { color: inherit; }
+  a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px 28px;
+           color: var(--ink); background: var(--paper); border: 1.5px solid var(--ink); }
+  dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  dialog h1 { margin: 0 0 12px; font-size: 24px; line-height: 1.2; }
+  dialog h2 { margin: 20px 0 4px; font-size: 16px; }
+  dialog p { margin: 0 0 12px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 8px; }
+  dt { font-weight: 600; }
+  dd { margin: 0; }
+  dl div { display: contents; }
+  @media (min-width: 761px) {          /* a strip along the empty top, clear of the room */
+    details { right: 240px; max-width: none; background: none; pointer-events: none; }
+    summary { pointer-events: auto; }
+    dl { position: absolute; top: 10px; left: 112px; display: flex; flex-wrap: wrap; gap: 2px 24px; }
+    dl div { display: flex; gap: 6px; }
+  }
+  @media (pointer: coarse) { dl .mouse { display: none; } }
+  @media not (pointer: coarse) { dl .touch { display: none; } }
+  footer { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 24px;
+           padding: 8px 20px calc(12px + env(safe-area-inset-bottom)); }
+  #status { margin: 0; }
+  .actions { flex-wrap: wrap; justify-content: flex-end; }
+  .actions, .sliders { display: flex; align-items: center; gap: 4px 16px; }
+  #tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #tools[hidden] { display: none; }
+  #remove { margin-left: auto; }
+  .sliders { grid-column: 1 / -1; justify-content: space-between; gap: 4px 32px; }
+  label { display: flex; align-items: center; gap: 10px; min-height: 44px; white-space: nowrap; }
+  .sliders label { flex: 1; }
+  output { min-width: 5ch; font-variant-numeric: tabular-nums; }
+  input { flex: 1; width: 100%; min-width: 0; min-height: 44px; accent-color: var(--ink); }
+  input[type=checkbox] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; }
+  button { min-height: 44px; padding: 0 16px; font: inherit; white-space: nowrap; color: var(--ink); background: var(--paper);
+           border: 1.5px solid var(--ink); border-radius: 0; cursor: pointer; }
+  button:disabled { color: var(--faint); border-color: var(--faint); cursor: default; }
+  button:hover:enabled { background: var(--ink); color: var(--paper); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  @media (max-width: 760px) {
+    footer { grid-template-columns: 1fr; }
+    #status { min-height: 2.8em; }     /* room for two lines, so the picture never jumps */
+    #tools:not([hidden]) ~ .sliders { display: none; }      /* no space for both */
+    #tools button { padding: 0 11px; }
+    .sliders { flex-direction: column; align-items: stretch; gap: 0; }
+    .sliders span { width: 4.5em; }
+    .actions { justify-content: space-between; grid-row: 3; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas tabindex="0" role="button" aria-label="A classroom. Press Enter to send a line from a random spot."></canvas>
+<nav>
+  <button id="about-open" type="button">About</button>
+  <a href="https://github.com/Rucs0/bouncing-line">GitHub</a>
+  <button id="dark" type="button">Dark mode</button>
+</nav>
+<dialog id="about" aria-labelledby="about-title">
+  <h1 id="about-title">Bouncing Line</h1>
+  <p>When I was a kid and bored in class, I used to imagine a line. It started at one point, went in one direction, and bounced off everything in the classroom until it made a web around the room.</p>
+  <p>This is that line. Pick where it starts, aim it, and watch. When you open the page, the clock on the wall sends the first one, so every minute has its own web.</p>
+  <h2>Why the room is messy</h2>
+  <p>In a perfectly tidy room, a line can only ever travel in 8 directions, so it draws a grid. Turn the chairs a little and the same line becomes a web. Drag the Crooked slider to see it happen.</p>
+  <h2>What is next</h2>
+  <p>An experiment: how far does one chair have to move before the whole web changes? The answer will go here.</p>
+  <p>On a trackpad, drag the empty space to look around. Visits are counted anonymously.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<details id="help">
+  <summary>How it works</summary>
+  <dl>
+    <div class="mouse"><dt>Left click</dt><dd>Place the start</dd></div>
+    <div class="mouse"><dt>Left drag</dt><dd>Aim, let go to send</dd></div>
+    <div class="mouse"><dt>Right drag</dt><dd>Look around</dd></div>
+    <div class="mouse"><dt>Scroll</dt><dd>Zoom</dd></div>
+    <div class="touch"><dt>Tap</dt><dd>Place the start</dd></div>
+    <div class="touch"><dt>Then drag</dt><dd>Aim, let go to send</dd></div>
+    <div class="touch"><dt>Other drags</dt><dd>Look around (two fingers while aiming)</dd></div>
+    <div class="touch"><dt>Pinch</dt><dd>Zoom</dd></div>
+    <div><dt>Crooked</dt><dd>Straighten the room, get a grid</dd></div>
+    <div><dt>Edit room</dt><dd>Add, move, delete</dd></div>
+    <div><dt>Copy link</dt><dd>Share your web</dd></div>
+  </dl>
+</details>
+<footer>
+  <p id="status" role="status">Loading the classroom. This needs an internet connection.</p>
+  <div class="actions">
+    <label><input id="move" type="checkbox"> Edit room</label>
+    <label><input id="fade" type="checkbox" checked> Fade room</label>
+    <button id="share" type="button" disabled>Copy link</button>
+    <button id="reset" type="button">New line</button>
+  </div>
+  <div id="tools" hidden>
+    <span>Add</span>
+    <button type="button" data-add="desk">Desk</button>
+    <button type="button" data-add="chair">Chair</button>
+    <button type="button" data-add="backpack">Backpack</button>
+    <button type="button" data-add="locker">Locker</button>
+    <button type="button" data-add="person">Person</button>
+    <button id="remove" type="button" disabled>Delete</button>
+    <button id="putback" type="button" disabled>Reset room</button>
+  </div>
+  <div class="sliders">
+    <label><span>Crooked</span> <input id="crook" type="range" min="0" max="100" step="1" value="100"><output id="turned">100%</output></label>
+    <label><span>Bounces</span> <input id="limit" type="range" min="10" max="1000" step="10" value="200"><output id="count">200</output></label>
+    <label><span>Speed</span> <input id="speed" type="range" min="1" max="10" step="1" value="1"><output id="times">1×</output></label>
+  </div>
+</footer>
+
+<script>
+  addEventListener('error', e => {      // capture: a blocked download only reports here
+    if (e.target.src?.includes('/_vercel/')) return;      // an ad blocker stopped the visit counter, which is fine
+    const status = document.getElementById('status');
+    if (status.textContent.startsWith('Loading')) status.textContent = 'The classroom could not load. Check your connection, or try a browser with WebGL turned on.';
+  }, true);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+
+const $ = id => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const W = 10, H = 4, D = 8;            // room size, floor at y = 0
+const MAX = +$('limit').max;
+
+const canvas = document.querySelector('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#fff');
+scene.fog = new THREE.Fog('#fff');     // only the silver uses it: far strands sink back, so a dense web keeps its depth
+const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 1.5, 0);
+controls.enablePan = false;
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2;
+controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
+controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };   // left is for the line
+
+/* ---------- The room: white surfaces, black outlines ---------- */
+
+const paper = new THREE.MeshBasicMaterial({ color: '#fff', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const ink = new LineMaterial({ color: '#000' });
+const fineInk = new LineMaterial({ color: '#000' });     // thin things, which would clot into black at full weight
+const rim = new THREE.MeshBasicMaterial({ color: '#000', side: THREE.BackSide });  // outline of round things
+paper.fog = rim.fog = false;
+const RIM = 0.014;
+const Q = Math.PI / 2;
+const mix = THREE.MathUtils.lerp;
+
+const room = new THREE.Group();
+scene.add(room);
+const solids = [];                     // everything the line bounces off. Share links store an index into this, so only append.
+const penStrokes = new Map();          // group -> extra outline points, local to that group
+
+// Each of these takes t, from 0 (tidy: everything square to the walls) to 1 (crooked).
+// Tidy, the line can only ever travel in 8 directions and draws a grid. Crooked, it draws a web.
+const movers = [];
+
+function solid(parent, geometry, x, y, z, ry = 0, rz = 0) {
+  const mesh = new THREE.Mesh(geometry, paper);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  solids.push(mesh);
+  if (ry || rz) movers.push(t => mesh.rotation.set(0, ry * t, rz * t));
+  return mesh;
+}
+function box(parent, w, h, d, x, y, z, ry, rz) {
+  const mesh = solid(parent, new THREE.BoxGeometry(w, h, d), x, y, z, ry, rz);
+  mesh.userData.fine = Math.min(w, h, d) <= 0.06;
+  return mesh;
+}
+
+// Round things are finely divided boxes pushed outward, so they can square off as the room is straightened.
+const SQUARE = 0.82;                   // half-width of the squared-off version, relative to the radius
+const toBall = (c, r, t, grow) => {
+  const length = c.length();
+  return c.multiplyScalar(mix(r * SQUARE + grow, (r + grow) / length, t));
+};
+const toDrum = (top, bottom, h) => (c, _, t, grow) => {
+  const r = mix((top + bottom) / 2, mix(bottom, top, c.y / 2 + 0.5), t);
+  const flat = Math.hypot(c.x, c.z), reach = Math.max(Math.abs(c.x), Math.abs(c.z));
+  const s = flat ? mix(r * SQUARE + grow, (r + grow) * reach / flat, t) : 0;
+  return c.set(c.x * s, c.y * h / 2, c.z * s);
+};
+// A cushion: a box whose corners round off, but whose sides stay where they are.
+const toCushion = (w, h, d) => (c, _, t, grow) => {
+  const k = mix(1, 1 / c.length(), t * 0.5);
+  return c.set(c.x * k * (w / 2 + grow), c.y * k * (h / 2 + grow), c.z * k * (d / 2 + grow));
+};
+// An arm, a leg or a body: round all the way along, with domed ends.
+const toCapsule = (w, h, d) => (c, _, t, grow) => {
+  const flat = Math.hypot(c.x, c.z), reach = Math.max(Math.abs(c.x), Math.abs(c.z)), dome = Math.min(w, d) / 2;
+  const s = flat ? mix(1, reach / flat, t) : 0;
+  const top = h / 2 - dome * t * (1 - Math.sqrt(Math.max(0, 1 - reach * reach))) + grow;
+  return c.set(c.x * s * (w / 2 + grow), c.y * top, c.z * s * (d / 2 + grow));
+};
+// The only creases a bent cube can have run along the cube's own 12 edges. Finds each piece of those
+// edges once, with the triangle on either side, so moving the slider only has to compare two normals.
+function findCreases(cube) {
+  const p = cube.attributes.position, index = cube.index.array, found = new Map();
+  const at = i => [p.getX(i), p.getY(i), p.getZ(i)];
+  for (let f = 0; f < index.length; f += 3) for (let k = 0; k < 3; k++) {
+    const a = at(index[f + k]), b = at(index[f + (k + 1) % 3]);
+    if ([0, 1, 2].filter(n => Math.abs(a[n]) === 1 && a[n] === b[n]).length < 2) continue;
+    const key = [a, b].map(v => v.map(n => n.toFixed(4) * 1 + 0).join()).sort().join('|');
+    found.set(key, [...(found.get(key) ?? []), index[f + k], index[f + (k + 1) % 3], f]);
+  }
+  return [...found.values()].filter(v => v.length === 6).map(([a, b, f, , , g]) => ({ a, b, f, g }));
+}
+function creasesOf(mesh) {
+  if (mesh.userData.smooth) return [];
+  const p = mesh.geometry.attributes.position, index = mesh.geometry.index, triangle = new THREE.Triangle();
+  const normal = f => triangle.setFromAttributeAndIndices(p, index.getX(f), index.getX(f + 1), index.getX(f + 2)).getNormal(new THREE.Vector3());
+  return mesh.userData.creases.filter(e => normal(e.f).dot(normal(e.g)) < mesh.userData.crease)
+    .flatMap(e => [e.a, e.b].map(i => new THREE.Vector3().fromBufferAttribute(p, i)));
+}
+function round(parent, shape, r, x, y, z, n = 14, rows = shape === toBall ? n : 1, crease = 0.866) {
+  const cube = new THREE.BoxGeometry(2, 2, 2, n, rows, n);
+  const from = cube.attributes.position.clone(), c = new THREE.Vector3();
+  const mesh = solid(parent, cube, x, y, z);
+  const outline = new THREE.Mesh(cube.clone(), rim);
+  mesh.add(outline);
+  mesh.userData.creases = findCreases(cube);
+  mesh.userData.crease = crease;
+  let bentTo = null;
+  movers.push(t => {
+    if (t === bentTo) return;
+    bentTo = t;
+    mesh.userData.corners = null;
+    mesh.userData.smooth = crease === SOFT && t > 0.9;
+    for (const [g, grow] of [[cube, 0], [outline.geometry, RIM]]) {
+      for (let i = 0; i < from.count; i++) {
+        shape(c.fromBufferAttribute(from, i), r, t, grow);
+        g.attributes.position.setXYZ(i, c.x, c.y, c.z);
+      }
+      g.attributes.position.needsUpdate = true;
+      g.computeBoundingSphere();
+    }
+  });
+  return mesh;
+}
+const SOFT = 0.45;                     // soft shapes only show edges that are still nearly square, and none once fully rounded
+const cushion = (parent, w, h, d, x, y, z) => round(parent, toCushion(w, h, d), 0, x, y, z, 10, 10, SOFT);
+const capsule = (parent, w, h, d, x, y, z) => round(parent, toCapsule(w, h, d), 0, x, y, z, 10, 1, SOFT);
+const ball = (parent, r, x, y, z, n) => round(parent, toBall, r, x, y, z, n);
+const drum = (parent, top, bottom, h, x, y, z) => round(parent, toDrum(top, bottom, h), 0, x, y, z);
+
+function stroke(parent, ...points) {
+  const list = penStrokes.get(parent) ?? [];
+  for (let i = 1; i < points.length; i++) list.push(points[i - 1], points[i]);
+  penStrokes.set(parent, list);
+  return points;
+}
+const arc = (r, from, to, place) => Array.from({ length: 49 }, (_, i) => {
+  const a = from + (to - from) * i / 48;
+  return place(Math.cos(a) * r, Math.sin(a) * r);
+});
+
+// Each wall is a group whose local +z points into the room. Walls facing away are hidden, so you can see in.
+function wall(w, h, x, y, z, rx, ry) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.set(rx, ry, 0);
+  room.add(g);
+  solid(g, new THREE.PlaneGeometry(w, h), 0, 0, 0);
+  return g;
+}
+const floor = wall(W, D, 0, 0, 0, -Q, 0);
+const ceiling = wall(W, D, 0, H, 0, Q, 0);
+const back = wall(W, H, 0, H / 2, -D / 2, 0, 0);
+const front = wall(W, H, 0, H / 2, D / 2, 0, Math.PI);
+const left = wall(D, H, -W / 2, H / 2, 0, 0, Q);
+const right = wall(D, H, W / 2, H / 2, 0, 0, -Q);
+const walls = [floor, ceiling, back, front, left, right];
+// What swings out from a wall stays drawn when that wall is hidden, or the line would bounce off thin air.
+function swinging(wall) {
+  const g = new THREE.Group();
+  g.position.copy(wall.position);
+  g.rotation.copy(wall.rotation);
+  room.add(g);
+  return Object.assign(g, { wall });
+}
+const leftSwing = swinging(left), rightSwing = swinging(right);
+
+// Something on a hinge: flat to the wall when tidy, turned by (rx, ry) when crooked.
+function hinge(parent, x, y, z, rx, ry) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  movers.push(t => g.rotation.set(rx * t, ry * t, 0));
+  return g;
+}
+
+// Blackboard, leaning out from its bottom edge, and clock
+const LEAN = 0.09;
+const board = hinge(back, 0, -0.85, 0.05, LEAN, 0);
+box(board, 5.4, 1.6, 0.3, 0, 0.8, -0.12);              // thick enough to leave no gap behind it
+box(board, 5.1, 1.35, 0.02, 0, 0.82, 0.04);
+box(board, 5.4, 0.05, 0.3, 0, -0.025, -0.02);
+const boardTop = stroke(back, V(-2.7, 0, 0.002), V(2.7, 0, 0.002));      // where the board meets the wall
+movers.push(t => {
+  const a = LEAN * t, z = (-0.05 - 1.6 * Math.sin(a)) / Math.cos(a);
+  for (const p of boardTop) p.y = -0.85 + 1.6 * Math.cos(a) - z * Math.sin(a);
+});
+drum(back, 0.34, 0.34, 0.08, 0, 1.4, 0.04).rotation.x = Q;
+// The clock shows the real time. Angles run clockwise from 12.
+const clockHands = (now = new Date()) => {
+  const minute = now.getMinutes() / 60, hour = (now.getHours() % 12 + minute) / 12;
+  return { minute: minute * 2 * Math.PI, hour: hour * 2 * Math.PI };
+};
+const minuteHand = stroke(back, V(0, 1.4, 0.083), V(0, 0, 0.083)), hourHand = stroke(back, V(0, 1.4, 0.083), V(0, 0, 0.083));
+movers.push(() => {
+  const { minute, hour } = clockHands();
+  minuteHand[1].set(Math.sin(minute) * 0.25, 1.4 + Math.cos(minute) * 0.25, 0.083);
+  hourHand[1].set(Math.sin(hour) * 0.15, 1.4 + Math.cos(hour) * 0.15, 0.083);
+});
+
+// Windows: a frame fixed to the wall, and two panes hinged on its sides
+[[-2.4, 0.32, 0.18], [0, 0.14, 0.36], [2.4, 0.38, 0.24]].forEach(([x, openLeft, openRight]) => {
+  box(left, 1.94, 2, 0.05, x, 0.37, 0.025);
+  box(left, 2.1, 0.06, 0.24, x, -0.63, 0.12);
+  for (const [side, open] of [[-1, openLeft], [1, openRight]]) {
+    const pane = hinge(leftSwing, x + side * 0.9, 0.37, 0.05, 0, side * open);
+    box(pane, 0.9, 1.94, 0.04, -side * 0.45, 0, 0.02);
+    for (const z of [-0.001, 0.041]) {                 // panes of glass, drawn on both faces
+      stroke(pane, V(-side * 0.08, -0.89, z), V(-side * 0.82, -0.89, z), V(-side * 0.82, 0.89, z), V(-side * 0.08, 0.89, z), V(-side * 0.08, -0.89, z));
+      stroke(pane, V(-side * 0.08, 0.2, z), V(-side * 0.82, 0.2, z));
+    }
+  }
+});
+
+// Door
+const door = hinge(rightSwing, 3.2, -0.8, 0.04, 0, 0.6);
+box(door, 1.15, 2.4, 0.06, -0.575, 0, 0);
+box(door, 0.35, 0.8, 0.02, -0.45, 0.5, 0.04);
+ball(door, 0.05, -1.03, -0.15, 0.08, 6);
+stroke(right, V(3.2, -2, 0.002), V(3.2, 0.4, 0.002), V(2.03, 0.4, 0.002), V(2.03, -2, 0.002));
+
+// Pinboard
+box(front, 3.4, 1.4, 0.05, 0, 0.1, 0.025);
+[[-1.2, 0.2, 0.12], [-0.4, 0, -0.08], [0.45, 0.25, 0.05], [1.2, 0.05, -0.15]]
+  .forEach(([x, y, tilt]) => box(front, 0.5, 0.65, 0.01, x, y, 0.055, 0, tilt));
+
+const furniture = new THREE.Group();
+room.add(furniture);
+// Pieces can be dragged and deleted. The first BASE of them come with the room, and `moved` is how far
+// each has gone from home, [x, z]. Added ones have their home at the center. Links store an index into the
+// base pieces, so only append to those.
+const pieces = [];
+let selected = null;
+const round3 = n => Math.round(n * 1e3) / 1e3;
+function movable(g, w, d, name) {
+  g.userData.piece = { g, w, d, name, moved: [0, 0], home: [0, 0], gone: false };
+  pieces.push(g.userData.piece);
+  return g;
+}
+// The nearest spot to (x, z) where a piece still fits between the walls.
+function fitInRoom({ g, w, d, name }, x, z) {
+  const gap = name === 'locker' ? 0 : 0.1;       // lockers stand flat against a wall
+  const c = Math.abs(Math.cos(g.rotation.y)), n = Math.abs(Math.sin(g.rotation.y));
+  const reachX = W / 2 - gap - (w * c + d * n) / 2, reachZ = D / 2 - gap - (w * n + d * c) / 2;
+  return [THREE.MathUtils.clamp(x, -reachX, reachX), THREE.MathUtils.clamp(z, -reachZ, reachZ)];
+}
+// Stands at (x, z) facing `facing` when tidy; shifted by (dx, dz) and turned when crooked.
+function place(x, z, turn, facing = 0, dx = 0, dz = 0) {
+  const g = new THREE.Group();
+  furniture.add(g);
+  movers.push(t => {
+    g.position.set(x + dx * t, 0, z + dz * t);
+    g.rotation.y = facing + turn * t;
+    const piece = g.userData.piece;
+    if (!piece) return;
+    piece.home = [g.position.x, g.position.z];
+    g.visible = !piece.gone;
+    if (piece.name === 'locker') {     // turns its back to whichever wall is nearest
+      const [x, z] = piece.moved;
+      const near = [[D / 2 + z, 0], [D / 2 - z, Math.PI], [W / 2 + x, Q], [W / 2 - x, -Q]].sort((a, b) => a[0] - b[0]);
+      g.rotation.y = near[0][1];
+    }
+    if (piece.moved.some(Boolean)) [g.position.x, g.position.z] = fitInRoom(piece, piece.home[0] + piece.moved[0], piece.home[1] + piece.moved[1]);
+  });
+  return g;
+}
+function legs(g, w, d, h, thick) {
+  for (const x of [-1, 1]) for (const z of [-1, 1]) box(g, thick, h, thick, x * (w - thick) / 2, h / 2, z * (d - thick) / 2);
+}
+function desk(x, z, turn, w = 1.1, d = 0.65) {
+  const g = movable(place(x, z, turn), w, d, 'desk');
+  box(g, w, 0.07, d, 0, 0.755, 0);
+  legs(g, w - 0.06, d - 0.06, 0.72, 0.05);
+  return g;
+}
+function chair(...where) {
+  const g = movable(place(...where), 0.44, 0.44, 'chair');
+  box(g, 0.44, 0.05, 0.44, 0, 0.465, 0);
+  box(g, 0.44, 0.3, 0.04, 0, 0.83, 0.2);
+  box(g, 0.04, 0.2, 0.04, -0.18, 0.59, 0.2);
+  box(g, 0.04, 0.2, 0.04, 0.18, 0.59, 0.2);
+  legs(g, 0.42, 0.42, 0.44, 0.04);
+}
+function backpack(x, z, turn) {
+  const g = movable(place(x, z, turn), 0.38, 0.34, 'backpack');
+  cushion(g, 0.38, 0.5, 0.2, 0, 0.25, -0.05);
+  cushion(g, 0.28, 0.22, 0.12, 0, 0.16, 0.1);
+  stroke(g, V(-0.07, 0.47, -0.05), V(-0.05, 0.56, -0.05), V(0.05, 0.56, -0.05), V(0.07, 0.47, -0.05));      // handle
+  stroke(g, V(-0.14, 0.33, 0.054), V(0.14, 0.33, 0.054));                                                  // zip
+  for (const side of [-0.09, 0.09]) stroke(g, V(side, 0.44, -0.13), V(side, 0.38, -0.2), V(side, 0.18, -0.2), V(side, 0.1, -0.152));      // straps
+}
+function locker(x, z) {
+  const g = movable(place(x, z, 0), 0.96, 0.46, 'locker');
+  box(g, 0.96, 1.9, 0.46, 0, 0.95, 0);
+  for (const door of [-0.32, 0, 0.32]) {
+    const front = 0.232, l = door - 0.13, r = door + 0.13;
+    stroke(g, V(l, 0.1, front), V(r, 0.1, front), V(r, 1.82, front), V(l, 1.82, front), V(l, 0.1, front));
+    for (const y of [1.56, 1.62, 1.68]) stroke(g, V(door - 0.07, y, front), V(door + 0.07, y, front));
+    box(g, 0.03, 0.12, 0.03, door + 0.08, 1, 0.245);
+  }
+}
+function person(x, z, turn) {          // a student with a hand up
+  const g = movable(place(x, z, turn), 0.68, 0.34, 'person');
+  for (const side of [-1, 1]) {
+    cushion(g, 0.15, 0.1, 0.28, side * 0.1, 0.05, 0.04);
+    capsule(g, 0.16, 0.86, 0.17, side * 0.1, 0.47, 0);
+  }
+  capsule(g, 0.42, 0.68, 0.25, 0, 1.06, 0);
+  capsule(g, 0.11, 0.62, 0.12, -0.27, 1.03, 0);
+  capsule(g, 0.11, 0.72, 0.12, 0.27, 1.54, 0);
+  ball(g, 0.16, 0, 1.54, 0, 10);
+}
+
+[ // desk x, z, turn,  chair dx, dz, turn
+  [-2.7, -0.9, 0.06, 0.1, 0.02, 0.35],   [0, -0.9, -0.04, -0.05, 0, -0.15],   [2.7, -0.9, 0.1, 0.25, 0.1, -0.6],
+  [-2.7, 0.9, -0.08, -0.1, 0, -0.25],    [0, 0.9, 0.12, 0.2, 0.15, 0.8],      [2.7, 0.9, -0.05, 0, 0, 0.2],
+  [-2.7, 2.7, 0.03, 0.15, 0.05, 0.5],    [0, 2.7, -0.1, -0.1, 0.02, -0.4],    [2.7, 2.7, 0.07, 0.05, 0, 0.1],
+].forEach(([x, z, turn, dx, dz, chairTurn], i) => {
+  const g = desk(x, z, turn);
+  chair(x, z + 0.6, chairTurn, 0, dx, dz);
+  if (i % 3 !== 1) box(g, 0.26, 0.04, 0.34, i % 2 ? 0.2 : -0.18, 0.81, 0, 0.3 - i * 0.12);
+});
+
+// Teacher's desk with a globe
+const teacher = desk(-2.6, -2.75, 0.14, 1.9, 0.8);
+chair(-2.6, -3.45, 0.3, Math.PI, 0.2, 0);
+box(teacher, 0.3, 0.05, 0.4, -0.55, 0.815, 0.05, 0.4);
+box(teacher, 0.26, 0.05, 0.36, -0.55, 0.865, 0.05, 0.1);
+drum(teacher, 0.05, 0.16, 0.08, 0.5, 0.83, 0);
+const GY = 1.2, GR = 0.29;
+ball(teacher, GR, 0.5, GY, 0);
+const circle = (parent, place) => {    // a line drawn on the globe, squaring off with it
+  const rays = arc(1, 0, 2 * Math.PI, place);
+  const points = stroke(parent, ...rays.map(p => p.clone()));
+  movers.push(t => points.forEach((p, i) => {
+    const c = rays[i].clone().divideScalar(Math.max(...rays[i].toArray().map(Math.abs)));
+    p.copy(toBall(c, GR * 1.004, t, 0)).add(V(0.5, GY, 0));
+  }));
+};
+for (const turn of [0, 1, 2, 3].map(n => n * Math.PI / 4)) circle(teacher, (a, b) => V(a * Math.cos(turn), b, a * Math.sin(turn)));
+circle(teacher, (a, b) => V(a, 0, b));
+stroke(teacher, ...arc(GR + 0.05, -Q, Q, (a, b) => V(0.5 + a, GY + b, 0)));
+
+// Bookshelf
+const shelf = place(4.68, -2.2, 0, -Q);
+for (const x of [-0.8, 0.8]) box(shelf, 0.05, 2, 0.4, x, 1, 0);
+box(shelf, 1.55, 0.125, 0.4, 0, 0.0625, 0);             // solid base: lines got stuck in a slot under it
+for (const y of [0.72, 1.34, 1.97]) box(shelf, 1.55, 0.05, 0.4, 0, y, 0);
+[0.125, 0.745, 1.365].forEach((y, row) => {
+  for (let i = 0; i < 5; i++) {
+    const h = 0.36 + 0.13 * ((i * 7 + row * 3) % 5) / 4;
+    box(shelf, 0.17, h, 0.27, -0.69 + i * 0.17, y + h / 2, 0.02);
+  }
+  const leaning = box(shelf, 0.07, 0.42, 0.27, 0.5, 0, 0.02, 0, 0.3);
+  movers.push(t => { leaning.position.y = y + 0.21 + 0.015 * t; });
+});
+
+// Round things
+drum(furniture, 0.22, 0.17, 0.5, -4.4, 0.25, -3.3);
+const football = ball(furniture, 0.17, 1.35, 0, 1.9);
+movers.push(t => { football.position.y = 0.17 * mix(SQUARE, 1, t); });
+for (const x of [-2.2, 2.2]) {
+  ball(furniture, 0.34, x, 3.05, 0.4);
+  const cord = stroke(furniture, V(x, 0, 0.4), V(x, H, 0.4));
+  movers.push(t => { cord[0].y = 3.05 + 0.34 * mix(SQUARE, 1, t); });
+}
+
+// ---- What visitors add
+const BASE = pieces.length, ROOM_FOR = 20;
+const kinds = { desk: (...at) => desk(...at), chair, backpack, locker, person };      // links store the position in this list, so only append
+const solidsOf = piece => { const list = []; piece.g.traverse(o => { if (o.material === paper) list.push(o); }); return list; };
+pieces.forEach(piece => { piece.solids = solidsOf(piece); });
+function addPiece(name, x, z, turn) {
+  const before = movers.length;
+  kinds[name](0, 0, turn);
+  const piece = pieces.at(-1);
+  piece.movers = movers.splice(before);
+  piece.solids = solidsOf(piece);
+  piece.moved = [x, z];
+  piece.turn = turn;
+  piece.g.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
+  return piece;
+}
+function removePiece(piece) {
+  if (selected === piece) selected = null;
+  if (pieces.indexOf(piece) < BASE) { piece.gone = true; return; }
+  pieces.splice(pieces.indexOf(piece), 1);
+  for (const mesh of piece.solids) solids.splice(solids.indexOf(mesh), 1);
+  piece.g.traverse(o => { penStrokes.delete(o); o.geometry?.dispose(); });
+  piece.g.removeFromParent();
+}
+
+const inked = [furniture, leftSwing, rightSwing, ...walls].map(group => {
+  const [bold, fine] = [ink, fineInk].map(material => {
+    const lines = new LineSegments2(new LineSegmentsGeometry(), material);
+    lines.frustumCulled = false;
+    group.add(lines);
+    return lines;
+  });
+  return { group, bold, fine };
+});
+room.traverse(o => { o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; });
+
+const cornersOf = geometry => {
+  const p = new THREE.EdgesGeometry(geometry, 30).attributes.position;
+  return Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i));
+};
+// Browsers can disagree on the last digit of sin and cos, and bouncing magnifies that until
+// a shared link draws a different web. Rounding every position first keeps them all identical.
+const settle = m => { m.elements.forEach((n, i) => { m.elements[i] = Math.round(n * 2 ** 20) / 2 ** 20; }); };
+
+let targets = solids;                  // what is standing in the room right now
+function arrange(t) {
+  movers.forEach(move => move(t));
+  pieces.forEach(piece => piece.movers?.forEach(move => move(t)));
+  const gone = new Set(pieces.filter(piece => piece.gone).flatMap(piece => piece.solids));
+  targets = solids.filter(mesh => !gone.has(mesh));
+  room.traverse(o => {
+    o.updateMatrix();
+    o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+    settle(o.matrixWorld);
+  });
+  for (const { group, bold, fine } of inked) {
+    const toLocal = group.matrixWorld.clone().invert(), p = new THREE.Vector3();
+    const drawing = new Map([[bold, []], [fine, []]]);
+    const add = (lines, corner, matrix) => { p.copy(corner).applyMatrix4(matrix).applyMatrix4(toLocal); drawing.get(lines).push(p.x, p.y, p.z); };
+    const chosen = new Set();
+    selected?.g.traverse(o => chosen.add(o));           // the selected piece is drawn in heavy lines
+    group[group === furniture ? 'traverseVisible' : 'traverse'](o => {
+      if (o.material === paper) {
+        const corners = o.userData.corners ??= o.userData.creases ? creasesOf(o) : cornersOf(o.geometry);
+        corners.forEach(c => add(o.userData.fine && !chosen.has(o) ? fine : bold, c, o.matrixWorld));
+      }
+      penStrokes.get(o)?.forEach(c => add(chosen.has(o) ? bold : fine, c, o.matrixWorld));
+    });
+    for (const [lines, points] of drawing) {
+      lines.visible = points.length > 0;
+      if (!points.length) continue;
+      lines.geometry.dispose();
+      lines.geometry = new LineSegmentsGeometry().setPositions(points);
+    }
+  }
+}
+
+/* ---------- Bouncing ---------- */
+
+const ray = new THREE.Raycaster();
+const NUDGE = 1e-4;                    // lift off a surface so the next ray does not hit it again
+
+const surface = hit => hit && { hit, point: hit.point, normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld) };
+function cast(origin, dir) {
+  ray.set(origin, dir);
+  return surface(ray.intersectObjects(targets, false)[0]);
+}
+// Follows the line one bounce further. Returns false if it has nowhere to go.
+function bounce(path) {
+  const hit = cast(path.origin, path.dir);
+  if (!hit) return false;
+  path.points.push(hit.point);
+  path.dir.reflect(hit.normal).normalize();
+  path.origin = hit.point.clone().addScaledVector(hit.normal, NUDGE);
+  const e = NUDGE;                     // in a corner, the nudge must not cross the other wall
+  path.origin.clamp(V(-W / 2 + e, e, -D / 2 + e), V(W / 2 - e, H - e, D / 2 - e));
+  return true;
+}
+function newPath(from, dir) {
+  const d = dir.clone().normalize(), lift = 0.12 - d.dot(from.normal);   // never head into the surface it starts on
+  if (lift > 0) d.addScaledVector(from.normal, lift).normalize();
+  return { points: [from.point.clone()], origin: from.point.clone().addScaledVector(from.normal, NUDGE), dir: d };
+}
+
+// A start is stored as a spot on one triangle of one object, so it stays put on a desk that moves,
+// and fits in a link: [mesh, triangle, u, v].
+const corners = (mesh, face) => new THREE.Triangle(...[0, 1, 2].map(k =>
+  new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position, mesh.geometry.index.getX(face * 3 + k)).applyMatrix4(mesh.matrixWorld)));
+const round4 = n => Math.round(n * 1e4) / 1e4, round5 = n => Math.round(n * 1e5) / 1e5;
+function spotOf({ hit }) {
+  const uvw = corners(hit.object, hit.faceIndex).getBarycoord(hit.point, new THREE.Vector3());
+  return [hit.object, hit.faceIndex, round4(uvw.x), round4(uvw.y)];
+}
+function locate([mesh, face, u, v]) {
+  const t = corners(mesh, face);
+  return {
+    point: t.a.clone().multiplyScalar(u).addScaledVector(t.b, v).addScaledVector(t.c, 1 - u - v),
+    normal: t.getNormal(new THREE.Vector3()),
+  };
+}
+
+/* ---------- The silver line ---------- */
+
+// Metal is only what it reflects, so this paints a photo studio for the line to mirror:
+// bright softboxes, dark gaps between them, and a dark horizon.
+function studio() {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 512);
+  [[0, '#fff'], [0.2, '#fff'], [0.34, '#b4b4b4'], [0.42, '#5c5c5c'], [0.47, '#161616'], [0.56, '#0e0e0e'], [0.64, '#3a3a3a'], [0.75, '#7c7c7c'], [1, '#c4c4c4']]
+    .forEach(stop => sky.addColorStop(...stop));
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 1024, 512);
+  for (const [x, w, shade] of [[40, 90, '#fff'], [190, 60, '#111'], [330, 130, '#fff'], [520, 50, '#181818'], [640, 70, '#fff'], [790, 90, '#0c0c0c'], [930, 50, '#fff']]) {
+    g.fillStyle = shade;
+    g.fillRect(x, 90, w, 300);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.PMREMGenerator(renderer).fromEquirectangular(t).texture;
+}
+const silver = new THREE.MeshStandardMaterial({ color: '#e0e2e5', metalness: 1, roughness: 0.12, envMap: studio(), envMapIntensity: 1.5 });
+// Darken where the surface turns away, so crossing wires stay separate instead of blurring together.
+silver.onBeforeCompile = shader => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight *= mix(0.08, 1.0, smoothstep(0.12, 0.8, abs(dot(normal, normalize(vViewPosition)))));\n#include <opaque_fragment>');
+};
+const line = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 16, 1, true), silver, MAX);
+const bends = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), silver, MAX);   // rounds off every corner
+line.frustumCulled = bends.frustumCulled = false;
+line.count = bends.count = 0;
+const tip = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), silver);
+tip.visible = false;
+// Marks where the line began: a black dot, and a ring lying flat on the surface around it.
+const black = new THREE.MeshBasicMaterial({ color: '#000', fog: false, side: THREE.DoubleSide });
+const startDot = new THREE.Mesh(new THREE.SphereGeometry(3, 24, 16), black);
+const startRing = new THREE.Mesh(new THREE.RingGeometry(6, 7.2, 48), black.clone());
+startRing.material.depthTest = false;  // shows through furniture, so the start is never lost
+startRing.renderOrder = 1;
+function markStart() {
+  startDot.position.copy(start.point);
+  startRing.position.copy(start.point).addScaledVector(start.normal, 0.012);
+  startRing.quaternion.setFromUnitVectors(V(0, 0, 1), start.normal);
+}
+scene.add(line, bends, tip, startDot, startRing);
+
+let radius = 0.02;
+const UP = V(0, 1, 0), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+function setSegment(i, a, b) {
+  const along = b.clone().sub(a), length = along.length();
+  q.setFromUnitVectors(UP, along.normalize());
+  line.setMatrixAt(i, m.compose(a.clone().add(b).multiplyScalar(0.5), q, V(radius, length, radius)));
+  bends.setMatrixAt(i, m.compose(a, q, V(radius, radius, radius)));
+  line.instanceMatrix.needsUpdate = bends.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- State: place -> aim -> run -> done ---------- */
+
+let opening = false;                   // true while the clock's own line is showing
+let state, start, aim, path, drawn, travelled, limit = +$('limit').value;
+
+function say(text) { if ($('status').textContent !== text) $('status').textContent = text; }
+const touch = matchMedia('(pointer: coarse)');
+function setState(next) {
+  state = next;
+  if (state === 'place') say(touch.matches ? 'Tap any surface to place the start.' : 'Left click any surface to place the start.');
+  if (state === 'aim') say(touch.matches ? 'Now drag to aim, and let go to send the line.' : 'Now left drag to aim, and let go to send the line.');
+  const invite = touch.matches ? 'Tap any surface to send your own.' : 'Left click any surface to send your own.';
+  if (opening && state === 'run') say(`It is ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, and the clock sent this line. ${invite}`);
+  else if (state === 'run') say(touch.matches ? 'The line is moving. Drag to look around.' : 'The line is moving. Right drag to look around.');
+  if (state === 'done') say(`Finished after ${drawn} bounces.${opening ? ' ' + invite : ''}`);
+  if ($('move').checked) say('Drag a piece to move it, or click it to select it.');
+}
+function reset() {
+  opening = false;
+  start = aim = path = null;
+  line.count = drawn = travelled = 0;
+  tip.visible = false;
+  $('share').disabled = true;
+  setState('place');
+}
+function placeStart(spot) {
+  opening = false;
+  drawn = travelled = 0;
+  $('share').disabled = true;
+  start = { spot, ...locate(spot) };
+  aim = path = null;
+  line.count = 0;
+  markStart();
+  tip.position.copy(start.point);
+  tip.visible = true;
+  if (touch.matches) $('help').open = false;      // it covers the room on a phone
+  setState('aim');
+}
+function launch(dir) {
+  aim = V(...dir.toArray().map(round5));      // exactly what a link can carry, so the link draws the same web
+  path = newPath(start, aim);
+  drawn = travelled = 0;
+  $('share').disabled = false;
+  setState('run');
+}
+// The first thing a visitor sees: a line leaves the clock where the minute hand points, and the
+// hour hand decides how far it leans out from the wall. Every minute on the clock has its own web.
+function clockLine(now) {
+  const { minute, hour } = clockHands(now);
+  placeStart(spotOf(cast(V(0.01, H / 2 + 1.41, 1 - D / 2), V(0, 0, -1))));
+  opening = true;
+  const lean = 0.07;                   // about 4 degrees: aimed dead straight up or down, it would only bounce floor to ceiling
+  launch(V(Math.sin(minute + lean), Math.cos(minute + lean), 0.5 + hour / (2 * Math.PI)).normalize());
+  if (reduceMotion.matches) travelled = Infinity;      // show it finished instead of moving
+}
+function previewAim() {
+  const preview = newPath(start, aim);
+  if (!bounce(preview)) return;
+  setSegment(0, ...preview.points);
+  line.count = 1;
+}
+
+// Straightens or messes up the room, and sends the same line through it again on the spot.
+let crookDirty = false, showRoomUntil = 0;
+function rearrange() {
+  arrange($('crook').value / 100);
+  if (!start) return;
+  Object.assign(start, locate(start.spot));
+  markStart();
+  tip.position.copy(start.point);
+  if (!path) { if (aim) previewAim(); return; }
+  path = newPath(start, aim);
+  while (path.points.length < drawn + 2 && bounce(path));
+  drawn = Math.min(drawn, path.points.length - 1);
+  for (let i = 0; i < drawn; i++) setSegment(i, path.points[i], path.points[i + 1]);
+  if (carry?.before) {                 // without this, dragging something the line never touches looks broken
+    const split = carry.before.findIndex((p, i) => path.points[i] && p.distanceTo(path.points[i]) > 1e-6);
+    say(split < 0 ? 'The line has not touched that one, so the web is the same. Try another.' : `The web changes from bounce ${Math.max(split, 1)} on.`);
+  }
+  if (path.points[drawn + 1]) travelled = Math.min(travelled, path.points[drawn].distanceTo(path.points[drawn + 1]) * 0.99);
+}
+
+function drawPath() {                  // whole bounces, then the part still being travelled
+  line.count = drawn;
+  tip.position.copy(path.points[drawn]);
+  if (state === 'run' && travelled > 0 && drawn < limit) {
+    const a = path.points[drawn], b = path.points[drawn + 1];
+    tip.position.copy(a).lerp(b, travelled / a.distanceTo(b));
+    setSegment(drawn, a, tip.position);
+    line.count = drawn + 1;
+  }
+}
+function advance(dt) {
+  travelled += Math.min(4 * Math.exp(drawn / 30), 60) * $('speed').value * dt;   // slow enough to follow, then faster
+  while (drawn < limit) {
+    if (!path.points[drawn + 1] && !bounce(path)) { setState('done'); break; }
+    const length = path.points[drawn].distanceTo(path.points[drawn + 1]);
+    if (travelled < length) break;
+    setSegment(drawn, path.points[drawn], path.points[drawn + 1]);
+    travelled -= length;
+    drawn++;
+  }
+  if (drawn >= limit) { travelled = 0; setState('done'); }
+}
+
+/* ---------- Input ---------- */
+
+function shown(object) {
+  for (let o = object; o; o = o.parent) if (!o.visible) return false;
+  return true;
+}
+function pointAt(event) {
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((event.clientX - r.left) / r.width * 2 - 1, 1 - (event.clientY - r.top) / r.height * 2), camera);
+}
+function surfaceUnder(event) {
+  pointAt(event);
+  return surface(ray.intersectObjects(targets.filter(shown), false)[0]);
+}
+function aimAt(event) {
+  const target = surfaceUnder(event);
+  if (!target || target.point.distanceTo(start.point) < 0.05) return;
+  aim = target.point.sub(start.point).normalize();
+  previewAim();
+}
+
+let press = null;
+function pieceUnder(event) {
+  for (let o = surfaceUnder(event)?.hit.object; o; o = o.parent) if (o.userData.piece) return o.userData.piece;
+}
+let carry = null;                      // the piece being dragged, and where on it the pointer took hold
+canvas.addEventListener('pointerdown', e => {     // before OrbitControls sees it: decide what this press will do
+  if (!e.isPrimary) return;
+  const busy = $('move').checked ? !!pieceUnder(e) : state === 'aim';
+  controls.touches.ONE = busy ? null : THREE.TOUCH.ROTATE;            // a finger has to do every job
+  // Trackpads have no easy right drag, so a left drag on empty white turns the room too.
+  if (e.button === 0) controls.mouseButtons.LEFT = !busy && !surfaceUnder(e) ? THREE.MOUSE.ROTATE : null;
+}, { capture: true });
+canvas.addEventListener('pointerdown', e => {
+  carry = null;
+  if (!e.isPrimary || e.button !== 0) { press = null; return; }   // a second finger means zoom, not a tap
+  if ($('move').checked) {
+    const piece = pieceUnder(e);
+    select(piece ?? null);
+    if (!piece) return;
+    const { point } = surfaceUnder(e);
+    carry = { piece, before: path?.points.slice(0, drawn + 1), height: new THREE.Plane(V(0, 1, 0), -point.y), dx: piece.g.position.x - point.x, dz: piece.g.position.z - point.z };
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+  press = { x: e.clientX, y: e.clientY, dragged: false };
+  if ((state === 'place' || opening) && e.pointerType !== 'touch') {           // a mouse can place, aim and send in one motion
+    const hit = surfaceUnder(e);
+    if (hit) { placeStart(spotOf(hit)); press.placed = true; }
+  }
+  if (state === 'aim') canvas.setPointerCapture(e.pointerId);
+});
+function drag(event) {
+  const { piece, height, dx, dz } = carry;
+  pointAt(event);
+  const at = ray.ray.intersectPlane(height, new THREE.Vector3());
+  if (!at) return;
+  const [x, z] = fitInRoom(piece, at.x + dx, at.z + dz);
+  piece.moved = [round3(x - piece.home[0]), round3(z - piece.home[1])];
+  refreshTools();
+  crookDirty = true;
+}
+canvas.addEventListener('pointermove', e => {
+  if (carry && e.isPrimary) { drag(e); return; }
+  if (e.pointerType !== 'touch') canvas.style.cursor = $('move').checked ? (pieceUnder(e) ? 'grab' : 'default') : '';
+  if (!press || !e.isPrimary) return;
+  const slip = press.placed ? 24 : e.pointerType === 'touch' ? 12 : 6;       // a shaky click must not send the line
+  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > slip) press.dragged = true;
+  if (press.dragged && state === 'aim') aimAt(e);
+});
+canvas.addEventListener('pointerup', e => {
+  carry = null;
+  if (!press || !e.isPrimary) return;
+  const { dragged, placed } = press;
+  press = null;
+  if (dragged) { if (state === 'aim' && aim) launch(aim); return; }
+  if (placed || (state !== 'place' && state !== 'aim' && !opening)) return;
+  const hit = surfaceUnder(e);
+  if (hit) placeStart(spotOf(hit));
+});
+canvas.addEventListener('pointercancel', () => { press = carry = null; });
+canvas.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  const rnd = THREE.MathUtils.randFloatSpread;
+  reset();
+  placeStart(spotOf(cast(V(rnd(W - 1), 2.4, rnd(D - 1)), V(0, -1, 0))));
+  launch(V(rnd(2), 0.6, rnd(2)));
+});
+
+$('reset').addEventListener('click', () => {
+  history.replaceState(null, '', location.pathname + location.search);
+  reset();
+});
+const changed = () => pieces.length > BASE || pieces.some(piece => piece.gone || piece.moved.some(Boolean));
+function refreshTools() {
+  $('tools').hidden = !$('move').checked;
+  $('remove').disabled = !selected;
+  $('remove').textContent = selected ? `Delete ${selected.name}` : 'Delete';
+  $('putback').disabled = !changed();
+}
+function select(piece) {
+  if (piece === selected) return;
+  selected = piece;
+  refreshTools();
+  crookDirty = true;                   // redraws its outline
+}
+function setRoom({ moves = [], gone = [], added = [] } = {}) {      // everything not mentioned goes home
+  pieces.slice(BASE).forEach(removePiece);
+  selected = null;
+  pieces.forEach(piece => { piece.moved = [0, 0]; piece.gone = false; });
+  moves.forEach(([i, x, z]) => { pieces[i].moved = [x, z]; });
+  gone.forEach(i => { pieces[i].gone = true; });
+  added.forEach(([kind, x, z, turn]) => addPiece(Object.keys(kinds)[kind], x, z, turn));
+  refreshTools();
+}
+// The open spot closest to the middle aisle.
+function openSpot() {
+  const spots = [];
+  for (let x = -4.2; x <= 4.2; x += 0.35) for (let z = -3; z <= 3.3; z += 0.35) {
+    const room = Math.min(...pieces.filter(p => !p.gone).map(p => Math.hypot(p.g.position.x - x, p.g.position.z - z) - Math.hypot(p.w, p.d) / 2));
+    spots.push({ x: round3(x), z: round3(z), cost: Math.hypot(x - 1.35, z - 0.3) + (room < 0.5 ? 100 - room : 0) });
+  }
+  return spots.sort((a, b) => a.cost - b.cost)[0];
+}
+$('move').addEventListener('change', () => { select(null); refreshTools(); setState(state); });
+$('tools').addEventListener('click', e => {
+  const name = e.target.dataset.add;
+  if (!name) return;
+  if (pieces.length >= BASE + ROOM_FOR) { say(`That is all the room has space for. Delete something you added first.`); return; }
+  const { x, z } = openSpot();
+  select(addPiece(name, x, z, name === 'locker' ? 0 : Math.round(THREE.MathUtils.randFloatSpread(0.9) * 100) / 100));
+  arrange($('crook').value / 100);     // stand it up now, so the next one finds its own spot
+  refreshTools();
+  crookDirty = true;
+  say(`Added a ${name}. Drag it where you want it.`);
+});
+$('remove').addEventListener('click', () => {
+  const piece = selected, held = !!start && piece.solids.includes(start.spot[0]);
+  removePiece(piece);
+  if (held) reset();
+  refreshTools();
+  crookDirty = true;
+  say(held ? `Deleted the ${piece.name}, and the line that started on it.` : `Deleted the ${piece.name}.`);
+  $('move').focus();                   // this button just switched itself off
+});
+$('putback').addEventListener('click', () => {
+  const held = !!start && pieces.slice(BASE).some(piece => piece.solids.includes(start.spot[0]));
+  setRoom();
+  if (held) reset();
+  crookDirty = true;
+  showRoomUntil = performance.now() + 1500;
+  $('move').focus();
+});
+$('crook').addEventListener('input', () => {
+  $('turned').textContent = $('crook').value + '%';
+  crookDirty = true;                   // at most once per frame
+  showRoomUntil = performance.now() + 1500;
+});
+$('speed').addEventListener('input', () => { $('times').textContent = $('speed').value + '×'; });
+$('limit').addEventListener('input', () => {
+  limit = +$('limit').value;
+  $('count').textContent = limit;
+  if (!path) return;
+  if (drawn >= limit) { drawn = limit; travelled = 0; setState('done'); }
+  else if (state === 'done') setState('run');
+});
+
+/* ---------- Links: #w=version,solid,triangle,u,v,x,y,z,bounces,crooked
+   and, if the room was edited, _moved piece,x,z,..._deleted piece,..._added kind,x,z,turn,... ---------- */
+
+const LINK = 1;                        // raise this if the room changes, since old links would draw something else
+function roomNow() {
+  const base = pieces.slice(0, BASE);
+  return [
+    base.flatMap(({ moved }, i) => moved.some(Boolean) ? [i, ...moved] : []),
+    base.flatMap(({ gone }, i) => gone ? [i] : []),
+    pieces.slice(BASE).flatMap(({ name, moved, turn }) => [Object.keys(kinds).indexOf(name), ...moved, turn]),
+  ];
+}
+function linkHash() {
+  const [mesh, ...place] = start.spot;
+  const line = [LINK, solids.indexOf(mesh), ...place, ...aim.toArray(), limit, $('crook').value];
+  return '#w=' + [line, ...(changed() ? roomNow() : [])].map(part => part.join()).join('_');
+}
+const groups = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+function readLink(hash) {              // null if anything about it is off. The start is checked once the room is built
+  const [line, moved = [], gone = [], extra = [], ...rest] = hash.slice(3).split('_').map(part => part ? part.split(',').map(Number) : []);
+  const [version, solid, face, u, v, x, y, z, bounces, crooked] = line;
+  const moves = groups(moved, 3), added = groups(extra, 4), inside = (a, b) => Math.abs(a) <= W && Math.abs(b) <= D;
+  const isBase = i => Number.isInteger(i) && i >= 0 && i < BASE;
+  const ok = !rest.length && line.length === 10 && [line, moved, gone, extra].flat().every(Number.isFinite) && version === LINK
+    && Number.isInteger(face) && face >= 0 && u >= 0 && v >= 0 && u + v <= 1.0002 && Math.hypot(x, y, z) > 0.5
+    && bounces >= 10 && bounces <= MAX && crooked >= 0 && crooked <= 100
+    && moves.every(m => m.length === 3 && isBase(m[0]) && inside(m[1], m[2])) && gone.every(isBase)
+    && added.length <= ROOM_FOR && added.every(a => a.length === 4 && Object.keys(kinds)[a[0]] && inside(a[1], a[2]) && Math.abs(a[3]) <= 1);
+  return ok ? { spot: [solid, face, u, v], dir: V(x, y, z), bounces, crooked, room: { moves, gone, added } } : null;
+}
+function spotFrom([solid, face, u, v]) {
+  const mesh = solids[solid];
+  return targets.includes(mesh) && face < mesh.geometry.index.count / 3 ? [mesh, face, u, v] : null;
+}
+function openLink() {
+  if (!location.hash.startsWith('#w=')) return;
+  const link = readLink(location.hash);
+  reset();
+  setRoom(link?.room);
+  arrange((link?.crooked ?? $('crook').value) / 100);
+  const spot = link && spotFrom(link.spot);
+  if (!spot) { setRoom(); crookDirty = true; say('That link did not work. Place a start to send your own line.'); return; }
+  $('limit').value = link.bounces;
+  $('crook').value = link.crooked;
+  $('limit').dispatchEvent(new Event('input'));
+  $('crook').dispatchEvent(new Event('input'));
+  placeStart(spot);
+  launch(link.dir);
+}
+addEventListener('hashchange', openLink);
+$('share').addEventListener('click', async () => {
+  history.replaceState(null, '', linkHash());
+  try {
+    await navigator.clipboard.writeText(location.href);
+    say('Link copied. It opens this exact web.');
+  } catch {
+    say('The link is in the address bar. Copy it from there.');
+  }
+});
+
+/* ---------- Dark mode: the same room with its two colors swapped. Light unless asked. ---------- */
+
+function setDark(on) {
+  document.documentElement.classList.toggle('dark', on);
+  $('dark').textContent = on ? 'Light mode' : 'Dark mode';
+  const style = getComputedStyle(document.documentElement);
+  const page = style.getPropertyValue('--paper'), pen = style.getPropertyValue('--ink');
+  for (const color of [scene.background, scene.fog.color, paper.color]) color.set(page);
+  for (const material of [ink, fineInk, rim, startDot.material, startRing.material]) material.color.set(pen);
+}
+$('dark').addEventListener('click', () => {
+  const on = !document.documentElement.classList.contains('dark');
+  setDark(on);
+  try { localStorage.setItem('dark', on ? '1' : ''); } catch { /* storage is blocked: it just won't be remembered */ }
+});
+try { if (localStorage.getItem('dark')) setDark(true); } catch { /* same */ }
+
+$('about-open').addEventListener('click', () => $('about').showModal());
+$('about').addEventListener('click', e => { if (e.target === $('about')) $('about').close(); });      // a click outside it
+
+/* ---------- Frame loop ---------- */
+
+let fit = 0, roomShown = 1;
+function resize() {
+  const { clientWidth: w, clientHeight: h } = canvas;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  // Back off just far enough for all 8 corners of the room to fit. Upright screens look down its long side.
+  const from = fit ? camera.position.clone().sub(controls.target).normalize() : (h > w ? V(1, 1.05, 0.3) : V(0.55, 0.62, 1)).normalize();
+  const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), side = V(0, 1, 0).cross(from).normalize(), up = from.clone().cross(side);
+  let next = 0;
+  for (const x of [-W / 2, W / 2]) for (const y of [0, H]) for (const z of [-D / 2, D / 2]) {
+    const c = V(x, y, z).sub(controls.target);
+    next = Math.max(next, c.dot(from) + Math.max(Math.abs(c.dot(up)) / tall, Math.abs(c.dot(side)) / (tall * camera.aspect)) * 1.1);
+  }
+  const zoomed = fit ? camera.position.distanceTo(controls.target) / fit : 1;      // keep whatever zoom they chose
+  camera.position.copy(from).multiplyScalar(next * zoomed).add(controls.target);
+  fit = next;
+  controls.minDistance = fit * 0.35;
+  controls.maxDistance = fit * 2;
+  ink.linewidth = w < 700 ? 1 : 1.6;
+  fineInk.linewidth = w < 700 ? 0.5 : 0.8;
+  renderer.render(scene, camera);      // resizing clears the canvas, so redraw before it shows
+}
+new ResizeObserver(resize).observe(canvas);
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function fadeRoom(dt) {
+  const target = state === 'done' && !opening && $('fade').checked && !$('move').checked && last > showRoomUntil ? 0 : 1;
+  if (roomShown === target) return;
+  const step = reduceMotion.matches ? 1 : dt / 2.5;
+  roomShown = target ? Math.min(1, roomShown + step * 3) : Math.max(0, roomShown - step);
+  room.visible = roomShown > 0;
+  for (const material of [paper, ink, fineInk, rim]) {
+    material.opacity = roomShown;
+    if (material.transparent !== roomShown < 1) { material.transparent = roomShown < 1; material.needsUpdate = true; }
+  }
+}
+
+const inward = new THREE.Vector3();
+let last = performance.now(), shownMinute = new Date().getMinutes();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  controls.update();
+  if (new Date().getMinutes() !== shownMinute) { shownMinute = new Date().getMinutes(); crookDirty = true; }      // move the clock's hands
+  if (crookDirty) { crookDirty = false; rearrange(); }
+
+  for (const w of walls) w.visible = inward.setFromMatrixColumn(w.matrixWorld, 2).dot(camera.position.clone().sub(w.position)) > 0;
+  for (const g of [leftSwing, rightSwing]) g.visible = g.wall.visible || $('crook').value >= 30;
+
+  // Keep the line the same thickness on screen at any zoom or screen size.
+  const pixel = 2 * camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight;
+  const wanted = pixel * (canvas.clientWidth < 700 ? 1.3 : 2.2);
+  if (Math.abs(wanted / radius - 1) > 0.03) {
+    radius = wanted;
+    if (path) for (let i = 0; i < drawn; i++) setSegment(i, path.points[i], path.points[i + 1]);
+  }
+  const away = camera.position.distanceTo(controls.target);
+  scene.fog.near = away - 3;
+  scene.fog.far = away + 16;
+  tip.scale.setScalar(radius * 2.2);
+  startDot.scale.setScalar(radius);
+  startRing.scale.setScalar(radius);
+  startDot.visible = !!start;
+  startRing.visible = !!start && !opening;      // on the clock it would cover the hands
+
+  if (state === 'run') advance(dt);
+  if (path) drawPath();
+  fadeRoom(dt);
+  bends.count = line.count;
+  renderer.render(scene, camera);
+}
+
+arrange(1);
+reset();
+if (!location.hash) clockLine();
+openLink();
+renderer.setAnimationLoop(frame);
+
+/* ---------- Self-check: open index.html#test ---------- */
+
+if (location.hash === '#test') {
+  const rnd = THREE.MathUtils.randFloatSpread, e = 1e-3;
+  let escaped = 0, trapped = 0, relinked = 0;
+  function spread(crooked, runs) {     // how many directions a typical line takes, and the most any line takes
+    arrange(crooked);
+    const counts = [];
+    for (let run = 0; run < runs; run++) {
+      const spot = spotOf(cast(V(rnd(W - 1), 2.4, rnd(D - 1)), V(0, -1, 0))), dir = V(rnd(2), 0.6, rnd(2));
+      const p = newPath(locate(spot), dir), twin = newPath(locate(spotFrom([solids.indexOf(spot[0]), ...spot.slice(1)].join().split(',').map(Number))), dir);
+      const directions = new Set();
+      for (let i = 0; i < 200; i++) {
+        if (!bounce(p)) { escaped++; break; }
+        bounce(twin);
+        const b = p.points.at(-1);
+        if (Math.abs(b.x) > W / 2 + e || Math.abs(b.z) > D / 2 + e || b.y < -e || b.y > H + e) escaped++;
+        directions.add(p.dir.toArray().map(n => n.toFixed(2)).join());
+      }
+      if (!p.points.at(-1).equals(twin.points.at(-1))) relinked++;
+      const recent = new THREE.Box3().setFromPoints(p.points.slice(-50));
+      if (crooked && recent.getSize(V(0, 0, 0)).length() < 0.5) trapped++;      // rattling around in one tiny gap
+      counts.push(directions.size);
+    }
+    counts.sort((a, b) => a - b);
+    return { typical: counts[runs / 2], most: counts.at(-1) };
+  }
+  const some = n => Math.floor(Math.random() * n);
+  const anyRoom = () => ({             // moved, deleted and added furniture, all at once
+    moves: groups([...Array(6)].flatMap(() => [some(BASE), round3(rnd(3)), round3(rnd(3))]), 3),
+    gone: [some(BASE), some(BASE)],
+    added: Object.keys(kinds).map((name, kind) => [kind, round3(rnd(8)), round3(rnd(6)), name === 'locker' ? 0 : 0.3]),
+  });
+  function editedLink() {              // a link has to rebuild an edited room and the same web
+    const walk = p => { for (let i = 0; i < 200; i++) bounce(p); return p.points.at(-1); };
+    setRoom(anyRoom());
+    removePiece(pieces[BASE + some(5)]);
+    arrange(1);
+    placeStart(spotOf(cast(V(rnd(W - 1), 2.4, rnd(D - 1)), V(0, -1, 0))));
+    launch(V(rnd(2), 0.6, rnd(2)));
+    const end = walk(newPath(start, aim)), link = readLink(linkHash());
+    reset();
+    setRoom(link?.room);
+    arrange(1);
+    const spot = link && spotFrom(link.spot);
+    return !!spot && walk(newPath(locate(spot), link.dir)).equals(end);
+  }
+  for (let i = 0; i < 40; i++) if (!editedLink()) relinked++;
+  reset();
+  setRoom();
+  const tidy = spread(0, 100), half = spread(0.5, 100), messy = spread(1, 300);
+  arrange(1);
+  const ok = !escaped && !trapped && !relinked && tidy.most <= 8 && half.typical > 20 && messy.typical > 20;
+  say(`Test ${ok ? 'passed' : 'FAILED'}: ${escaped} escaped, ${trapped} trapped, ${relinked} links differed. Directions: ${tidy.most} at most when tidy, usually ${half.typical} at half, ${messy.typical} when crooked.`);
+}
+</script>
+<script>
+  // Counts visits once the site is online: anonymous, no third-party cookies. Does nothing on your own computer.
+  if (location.protocol === 'https:') {
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+    document.body.append(Object.assign(document.createElement('script'), { defer: true, src: '/_vercel/insights/script.js' }));
+  }
+</script>
+</body>
+</html>
