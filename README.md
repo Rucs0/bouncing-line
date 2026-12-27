@@ -32,4 +32,4 @@ An experiment: how far does one chair have to move before the whole web changes?
 
 ## Credits
 
-The idea is mine, and I built it with Claude Code. The 3D drawing uses [Three.js](https://threejs.org).
+The 3D drawing uses [Three.js](https://threejs.org).
