@@ -8,7 +8,7 @@ This is that line.
 
 ## Try it
 
-**[bouncing-line.vercel.app](https://bouncing-line.vercel.app)**
+**[bouncing-line.zarar.app](https://bouncing-line.zarar.app)**
 
 Or open `index.html` in a browser. There is nothing to install, but it needs an internet connection to load Three.js.
 
